@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestão Financeira Familiar & Sítio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js para gráficos dinâmicos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Phosphor Icons para ícones modernos -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            900: '#14532d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+    <!-- Notificação Toast Customizada (Substitui alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal de Confirmação Customizado (Substitui confirm()) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 transform transition-all">
+            <div class="flex items-center gap-3 text-amber-600 mb-3">
+                <i class="ph-fill ph-warning-circle text-3xl"></i>
+                <h3 class="text-lg font-bold text-slate-900" id="confirm-title">Confirmar Ação</h3>
+            </div>
+            <p class="text-slate-600 text-sm mb-6" id="confirm-message">Tem certeza que deseja realizar esta ação?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">Cancelar</button>
+                <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-medium bg-red-600 text-white hover:bg-red-700 transition shadow-sm">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cabeçalho Principal -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <!-- Logo & Título -->
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 flex items-center justify-center text-white shadow-md">
+                        <i class="ph-fill ph-plant text-2xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-900 tracking-tight">Finanças Casa & Sítio</h1>
+                        <p class="text-xs text-slate-500 font-medium">Família: 2 Adultos • Samuel (7a) • Davi (1a)</p>
+                    </div>
+                </div>
+
+                <!-- Seletor de Mês/Ano e Ações Rápidas -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                        <button onclick="changeMonth(-1)" class="p-2 hover:bg-white rounded-lg text-slate-600 transition" title="Mês Anterior">
+                            <i class="ph-bold ph-caret-left"></i>
+                        </button>
+                        <input type="month" id="month-selector" class="bg-transparent text-sm font-semibold text-slate-800 px-2 py-1 focus:outline-none cursor-pointer">
+                        <button onclick="changeMonth(1)" class="p-2 hover:bg-white rounded-lg text-slate-600 transition" title="Próximo Mês">
+                            <i class="ph-bold ph-caret-right"></i>
+                        </button>
+                    </div>
+
+                    <button onclick="carryOverReserve()" class="flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-3 py-2 rounded-xl text-xs font-semibold transition" title="Puxar saldo final do mês anterior como reserva deste mês">
+                        <i class="ph-bold ph-arrow-u-down-right"></i>
+                        <span class="hidden sm:inline">Importar Reserva Anterior</span>
+                    </button>
+
+                    <button onclick="exportData()" class="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-xl text-xs font-semibold transition" title="Exportar Backup JSON">
+                        <i class="ph-bold ph-download-simple"></i>
+                        <span class="hidden sm:inline">Backup</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Cards de Resumo Executivo (KPIs) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <!-- Reserva Mês Anterior -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Reserva Anterior</span>
+                    <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <i class="ph-fill ph-vault text-lg"></i>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-1">
+                    <span class="text-sm font-medium text-slate-400">R$</span>
+                    <input type="number" step="0.01" id="kpi-reserva-input" onchange="updateReservaManual(this.value)" class="text-xl font-bold text-slate-900 w-full bg-transparent border-b border-dashed border-slate-300 focus:border-blue-500 focus:outline-none" value="0.00">
+                </div>
+                <p class="text-[11px] text-slate-400 mt-1.5">Clique no valor para editar</p>
+            </div>
+
+            <!-- Entradas Totais (Mês) -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Entradas do Mês</span>
+                    <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i class="ph-fill ph-trend-up text-lg"></i>
+                    </div>
+                </div>
+                <div class="text-2xl font-bold text-emerald-600" id="kpi-entradas">R$ 0,00</div>
+                <p class="text-[11px] text-slate-500 mt-1.5" id="kpi-entradas-detalhe">PUC + Vet/Sítio</p>
+            </div>
+
+            <!-- Saídas Totais (Mês) -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Saídas do Mês</span>
+                    <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                        <i class="ph-fill ph-trend-down text-lg"></i>
+                    </div>
+                </div>
+                <div class="text-2xl font-bold text-rose-600" id="kpi-saidas">R$ 0,00</div>
+                <p class="text-[11px] text-slate-500 mt-1.5" id="kpi-saidas-detalhe">Fixos + Variáveis</p>
+            </div>
+
+            <!-- Saldo Disponível Total -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Saldo Acumulado</span>
+                    <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i class="ph-fill ph-wallet text-lg"></i>
+                    </div>
+                </div>
+                <div class="text-2xl font-bold text-slate-900" id="kpi-saldo">R$ 0,00</div>
+                <p class="text-[11px] text-slate-500 mt-1.5" id="kpi-resultado-mes">Resultado mês: R$ 0,00</p>
+            </div>
+
+            <!-- Dias de Sobrevivência (Destaque) -->
+            <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-4 shadow-md relative overflow-hidden">
+                <div class="flex items-center justify-between mb-2 relative z-10">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Sobrevivência</span>
+                    <div class="w-8 h-8 rounded-xl bg-white/10 text-amber-400 flex items-center justify-center">
+                        <i class="ph-fill ph-hourglass-high text-lg"></i>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-2 relative z-10">
+                    <span class="text-2xl font-extrabold text-white" id="kpi-sobrevivencia-dias">0 dias</span>
+                    <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300" id="kpi-sobrevivencia-meses">0 meses</span>
+                </div>
+                <p class="text-[11px] text-slate-300 mt-1.5 relative z-10" id="kpi-custo-diario">Custo médio: R$ 0,00/dia</p>
+            </div>
+        </section>
+
+        <!-- Barra de Navegação por Abas -->
+        <nav class="flex overflow-x-auto bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm gap-1">
+            <button onclick="switchTab('lancamentos')" id="tab-lancamentos" class="tab-btn flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white shadow-sm transition">
+                <i class="ph-bold ph-plus-circle"></i> Lançamentos & Itens
+            </button>
+            <button onclick="switchTab('graficos')" id="tab-graficos" class="tab-btn flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
+                <i class="ph-bold ph-chart-line-up"></i> Saúde Financeira (Anual/Mensal)
+            </button>
+            <button onclick="switchTab('planejamento')" id="tab-planejamento" class="tab-btn flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
+                <i class="ph-bold ph-baby"></i> Planejamento Família & Sítio
+            </button>
+        </nav>
+
+        <!-- ABA 1: LANÇAMENTOS E CADASTROS -->
+        <div id="view-lancamentos" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Coluna Esquerda: Formulário de Cadastro Inteligente (5 colunas) -->
+            <div class="lg:col-span-5 space-y-6">
+                <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm">
+                    <h2 class="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+                        <i class="ph-fill ph-note-pencil text-emerald-600 text-xl"></i>
+                        Novo Registro Financeiro
+                    </h2>
+
+                    <!-- Seletor de Tipo de Movimentação -->
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl mb-5">
+                        <button type="button" id="btn-type-expense" onclick="setFormType('expense')" class="py-2.5 rounded-lg text-sm font-bold bg-white text-rose-600 shadow-sm transition flex items-center justify-center gap-1.5">
+                            <i class="ph-bold ph-minus-circle"></i> Saída / Gasto
+                        </button>
+                        <button type="button" id="btn-type-income" onclick="setFormType('income')" class="py-2.5 rounded-lg text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5">
+                            <i class="ph-bold ph-plus-circle"></i> Entrada / Renda
+                        </button>
+                    </div>
+
+                    <form id="transaction-form" onsubmit="handleAddTransaction(event)" class="space-y-4">
+                        <input type="hidden" id="entry-type" value="expense">
+
+                        <!-- Subtipo: Fixo vs Variável -->
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-slate-500 mb-1.5" id="label-subtype">Classificação do Gasto</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="subtype" value="fixo" class="peer sr-only" checked onchange="updateCategoryOptions()">
+                                    <div class="p-2.5 rounded-xl border border-slate-200 text-center text-sm font-medium text-slate-600 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 transition">
+                                        <span id="radio-fixo-text">Gasto Fixo</span>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="subtype" value="variavel" class="peer sr-only" onchange="updateCategoryOptions()">
+                                    <div class="p-2.5 rounded-xl border border-slate-200 text-center text-sm font-medium text-slate-600 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 transition">
+                                        <span id="radio-variavel-text">Gasto Variável</span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Categoria Principal -->
+                        <div>
+                            <label for="entry-category" class="block text-xs font-semibold uppercase text-slate-500 mb-1.5">Categoria</label>
+                            <select id="entry-category" onchange="handleCategoryChange()" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+                                <!-- Preenchido via JS -->
+                            </select>
+                        </div>
+
+                        <!-- Cadastro Específico de Itens (Veterinária / Produtos do Sítio / Detalhamento) -->
+                        <div id="item-catalog-box" class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                                    <i class="ph-fill ph-tag"></i> Item / Serviço Cadastrado
+                                </span>
+                                <button type="button" onclick="toggleNewCatalogItem()" class="text-xs font-semibold text-emerald-700 hover:underline">
+                                    + Cadastrar novo item
+                                </button>
+                            </div>
+                            
+                            <select id="catalog-item-select" onchange="applyCatalogItem()" class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none">
+                                <option value="">-- Selecione um item salvo ou digite abaixo --</option>
+                            </select>
+
+                            <!-- Mini-form para salvar novo item reutilizável -->
+                            <div id="new-catalog-form" class="hidden pt-2 border-t border-amber-200/80 space-y-2">
+                                <p class="text-[11px] text-amber-800 font-medium">Salve um produto do sítio ou serviço veterinário para uso rápido futuro:</p>
+                                <div class="flex gap-2">
+                                    <input type="text" id="new-item-name" placeholder="Ex: Queijo Minas, Consulta, Ovos..." class="flex-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs">
+                                    <input type="number" step="0.01" id="new-item-price" placeholder="Preço R$" class="w-24 rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs">
+                                    <button type="button" onclick="saveCatalogItem()" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Salvar</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Descrição / Observação -->
+                        <div>
+                            <label for="entry-desc" class="block text-xs font-semibold uppercase text-slate-500 mb-1.5">Descrição / Detalhe</label>
+                            <input type="text" id="entry-desc" required placeholder="Ex: Mensalidade Escola Samuel, Compra Sítio, Queijos..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+                        </div>
+
+                        <!-- Valor e Data -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="entry-amount" class="block text-xs font-semibold uppercase text-slate-500 mb-1.5">Valor (R$)</label>
+                                <input type="number" step="0.01" min="0.01" id="entry-amount" required placeholder="0,00" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="entry-date" class="block text-xs font-semibold uppercase text-slate-500 mb-1.5">Data</label>
+                                <input type="date" id="entry-date" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+                            </div>
+                        </div>
+
+                        <!-- Status de Pagamento / Recebimento -->
+                        <div class="flex items-center justify-between pt-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="entry-paid" checked class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300">
+                                <span class="text-sm font-medium text-slate-700" id="label-paid">Pago / Recebido no caixa</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 cursor-pointer" title="Repetir este lançamento fixo ao criar próximo mês">
+                                <input type="checkbox" id="entry-recurring" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                                <span class="text-xs font-medium text-indigo-700">Recorrente mensal</span>
+                            </label>
+                        </div>
+
+                        <button type="submit" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+                            <i class="ph-bold ph-check-circle text-lg"></i>
+                            Adicionar Lançamento
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Atalho para Replicar Fixos do Mês Anterior -->
+                <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                    <div>
+                        <h4 class="text-sm font-bold text-indigo-950">Agilizar Mês Atual</h4>
+                        <p class="text-xs text-indigo-700 mt-0.5">Copia salário PUC e gastos fixos marcados como recorrentes do mês anterior.</p>
+                    </div>
+                    <button onclick="replicateRecurring()" class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm transition">
+                        Clonar Fixos
+                    </button>
+                </div>
+            </div>
+
+            <!-- Coluna Direita: Extrato Detalhado e Filtros (7 colunas) -->
+            <div class="lg:col-span-7 space-y-6">
+                
+                <!-- Resumo por Blocos da Família e Sítio -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200">
+                        <span class="text-[11px] font-bold uppercase text-emerald-700 block">Salário PUC</span>
+                        <span class="text-base font-extrabold text-slate-900 mt-1 block" id="sum-puc">R$ 0,00</span>
+                    </div>
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200">
+                        <span class="text-[11px] font-bold uppercase text-amber-700 block">Vet & Sítio (Renda)</span>
+                        <span class="text-base font-extrabold text-slate-900 mt-1 block" id="sum-vet-sitio">R$ 0,00</span>
+                    </div>
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200">
+                        <span class="text-[11px] font-bold uppercase text-orange-700 block">Rações & Sítio (Gasto)</span>
+                        <span class="text-base font-extrabold text-slate-900 mt-1 block" id="sum-racoes">R$ 0,00</span>
+                    </div>
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200">
+                        <span class="text-[11px] font-bold uppercase text-sky-700 block">Samuel & Davi</span>
+                        <span class="text-base font-extrabold text-slate-900 mt-1 block" id="sum-filhos">R$ 0,00</span>
+                    </div>
+                </div>
+
+                <!-- Lista de Lançamentos do Mês -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Extrato do Mês Selecionado</h3>
+                            <p class="text-xs text-slate-500" id="list-count-label">0 lançamentos registrados</p>
+                        </div>
+                        
+                        <!-- Filtros rápidos -->
+                        <div class="flex flex-wrap gap-1.5">
+                            <select id="filter-type" onchange="renderTransactions()" class="text-xs font-semibold bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700">
+                                <option value="all">Todos os Tipos</option>
+                                <option value="income">Somente Entradas</option>
+                                <option value="expense">Somente Gastos</option>
+                                <option value="fixo">Gastos Fixos</option>
+                                <option value="variavel">Gastos Variáveis</option>
+                            </select>
+                            <input type="text" id="filter-search" oninput="renderTransactions()" placeholder="Buscar..." class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 w-32 sm:w-40">
+                        </div>
+                    </div>
+
+                    <div id="transactions-list" class="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
+                        <!-- Itens renderizados via JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA 2: GRÁFICOS DE SAÚDE FINANCEIRA (MENSAL E ANUAL) -->
+        <div id="view-graficos" class="hidden space-y-6">
+            
+            <!-- Indicador de Saúde Financeira -->
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Diagnóstico de Saúde Financeira</h2>
+                        <p class="text-sm text-slate-500">Análise de equilíbrio entre renda fixa (PUC), renda variável (Vet/Sítio) e custo de vida familiar.</p>
+                    </div>
+                    <div id="health-badge" class="px-4 py-2 rounded-xl text-sm font-bold bg-emerald-100 text-emerald-800 self-start">
+                        Calculando saúde...
+                    </div>
+                </div>
+
+                <!-- Barra de Comprometimento de Renda -->
+                <div class="space-y-2">
+                    <div class="flex justify-between text-xs font-semibold text-slate-600">
+                        <span>Comprometimento das Entradas do Mês</span>
+                        <span id="commitment-percent">0%</span>
+                    </div>
+                    <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="commitment-bar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <p class="text-xs text-slate-500" id="health-advice">Adicione suas entradas e saídas para visualizar recomendações personalizadas.</p>
+                </div>
+            </div>
+
+            <!-- Grid de Gráficos -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Gráfico Anual: Entradas vs Saídas vs Reserva -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Evolução Anual (<span id="chart-year-label">2026</span>)</h3>
+                            <p class="text-xs text-slate-500">Comparativo mês a mês de Entradas, Saídas e Saldo</p>
+                        </div>
+                    </div>
+                    <div class="relative h-72 w-full">
+                        <canvas id="annualChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Gráfico Mensal: Distribuição por Categorias -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Distribuição de Gastos no Mês</h3>
+                            <p class="text-xs text-slate-500">Onde o dinheiro da casa, crianças e sítio está sendo aplicado</p>
+                        </div>
+                    </div>
+                    <div class="relative h-72 w-full flex items-center justify-center">
+                        <canvas id="monthlyCategoryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA 3: PLANEJAMENTO FAMÍLIA (SAMUEL 7A, DAVI 1A) & SÍTIO -->
+        <div id="view-planejamento" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <h2 class="text-lg font-bold text-slate-900 mb-2">Estrutura Recomendada para sua Família</h2>
+                <p class="text-sm text-slate-600 mb-6">Além dos itens que você solicitou, incluímos categorias estratégicas para uma família com 2 adultos, o Samuel (7 anos), o Davi (1 ano) e a rotina do sítio/veterinária:</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Bloco Davi (1 ano) -->
+                    <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200">
+                        <div class="flex items-center gap-2 text-sky-800 font-bold mb-2">
+                            <i class="ph-fill ph-baby text-xl"></i>
+                            <h3>Cuidados Davi (1 ano)</h3>
+                        </div>
+                        <ul class="text-xs text-sky-900 space-y-1.5 list-disc list-inside">
+                            <li>Fraldas, lenços umedecidos e pomadas</li>
+                            <li>Fórmulas, leite especial e alimentação baby</li>
+                            <li>Pediatra, vacinas e farmácia infantil</li>
+                            <li>Roupas e calçados (crescimento rápido)</li>
+                        </ul>
+                    </div>
+
+                    <!-- Bloco Samuel (7 anos) -->
+                    <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200">
+                        <div class="flex items-center gap-2 text-indigo-800 font-bold mb-2">
+                            <i class="ph-fill ph-student text-xl"></i>
+                            <h3>Rotina Samuel (7 anos)</h3>
+                        </div>
+                        <ul class="text-xs text-indigo-900 space-y-1.5 list-disc list-inside">
+                            <li>Escola Samuel (mensalidade e lanche)</li>
+                            <li>Natação e atividades extracurriculares</li>
+                            <li>Material escolar, livros e uniformes</li>
+                            <li>Passeios, aniversários de amigos e lazer</li>
+                        </ul>
+                    </div>
+
+                    <!-- Bloco Sítio, Animais & Casa -->
+                    <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                        <div class="flex items-center gap-2 text-amber-800 font-bold mb-2">
+                            <i class="ph-fill ph-barn text-xl"></i>
+                            <h3>Sítio, Animais & Proteção</h3>
+                        </div>
+                        <ul class="text-xs text-amber-900 space-y-1.5 list-disc list-inside">
+                            <li>Rações: Cachorro, Aves e Equinos</li>
+                            <li>Manutenção do Sítio, cercas, insumos e energia</li>
+                            <li>Plano de Saúde Familiar / Odontológico</li>
+                            <li>IPVA, Seguro do Carro e Manutenção Preventiva</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calculadora de Metas / Reserva de Emergência -->
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <h3 class="text-base font-bold text-slate-900 mb-3">Simulador de Reserva Ideal (Segurança Familiar)</h3>
+                <p class="text-xs text-slate-500 mb-4">Para uma família com filhos pequenos e renda mista (fixa PUC + variável Vet/Sítio), recomenda-se uma reserva equivalente a <strong>180 dias (6 meses)</strong> de sobrevivência.</p>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div>
+                        <span class="text-xs text-slate-500 block">Gasto Médio Mensal Atual</span>
+                        <span class="text-lg font-bold text-slate-900" id="sim-gasto-mensal">R$ 0,00</span>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-500 block">Reserva Ideal (180 dias)</span>
+                        <span class="text-lg font-bold text-emerald-600" id="sim-reserva-ideal">R$ 0,00</span>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-500 block">Diferença para a Meta</span>
+                        <span class="text-lg font-bold text-indigo-600" id="sim-diferenca">R$ 0,00</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // =========================================================================
+        // 1. CONFIGURAÇÃO DE CATEGORIAS PERSONALIZADAS DA FAMÍLIA
+        // =========================================================================
+        const CATEGORIES = {
+            income: {
+                fixo: [
+                    { id: 'salario_puc', name: 'Salário da PUC (Renda Fixa)', icon: 'ph-graduation-cap' },
+                    { id: 'outra_renda_fixa', name: 'Outra Renda Fixa / Aluguel', icon: 'ph-money' }
+                ],
+                variavel: [
+                    { id: 'veterinaria', name: 'Atendimentos Veterinários', icon: 'ph-stethoscope', hasCatalog: true },
+                    { id: 'produtos_sitio', name: 'Venda de Produtos do Sítio', icon: 'ph-plant', hasCatalog: true },
+                    { id: 'reembolso_extra', name: 'Renda Extra / Reembolsos', icon: 'ph-coins' }
+                ]
+            },
+            expense: {
+                fixo: [
+                    { id: 'compra_sitio', name: 'Compra / Parcela do Sítio', icon: 'ph-house-line' },
+                    { id: 'escola_samuel', name: 'Escola Samuel', icon: 'ph-student' },
+                    { id: 'natacao', name: 'Natação', icon: 'ph-person-simple-swim' },
+                    { id: 'supermercado', name: 'Supermercado', icon: 'ph-shopping-cart' },
+                    { id: 'padaria', name: 'Padaria', icon: 'ph-bread' },
+                    { id: 'carro', name: 'Carro (Financiamento/Seguro/IPVA)', icon: 'ph-car' },
+                    { id: 'posto_combustivel', name: 'Posto de Combustível', icon: 'ph-gas-pump' },
+                    { id: 'racao_cachorro', name: 'Ração de Cachorro', icon: 'ph-dog' },
+                    { id: 'racao_aves', name: 'Ração de Aves', icon: 'ph-bird' },
+                    { id: 'racao_equinos', name: 'Ração de Equinos', icon: 'ph-horse' },
+                    { id: 'davi_cuidados', name: 'Davi (Fraldas, Leite e Cuidados)', icon: 'ph-baby' },
+                    { id: 'contas_casa', name: 'Luz, Água, Internet e Plano Saúde', icon: 'ph-lightning' }
+                ],
+                variavel: [
+                    { id: 'restaurante', name: 'Restaurante / Delivery', icon: 'ph-fork-knife' },
+                    { id: 'manutencao_sitio', name: 'Manutenção / Insumos do Sítio', icon: 'ph-wrench' },
+                    { id: 'farmacia_saude', name: 'Farmácia / Pediatra / Vacinas', icon: 'ph-first-aid-kit' },
+                    { id: 'vestuario_criancas', name: 'Roupas / Calçados (Samuel e Davi)', icon: 'ph-t-shirt' },
+                    { id: 'lazer_familia', name: 'Lazer / Passeios em Família', icon: 'ph-park' },
+                    { id: 'manutencao_carro', name: 'Manutenção / Oficina Carro', icon: 'ph-car-profile' },
+                    { id: 'outros_variaveis', name: 'Outros Gastos Variáveis', icon: 'ph-dots-three-circle' }
+                ]
+            }
+        };
+
+        // =========================================================================
+        // 2. ESTADO DA APLICAÇÃO E ARMAZENAMENTO LOCAL (LOCALSTORAGE)
+        // =========================================================================
+        const STORAGE_KEY = 'financas_familia_sitio_v1';
+
+        let appState = {
+            currentMonth: new Date().toISOString().slice(0, 7), // YYYY-MM
+            reserves: {}, // { "2026-12": 5000.00 }
+            transactions: [],
+            catalogItems: [
+                { id: 'cat_1', category: 'veterinaria', name: 'Consulta Clínica / Vacinação', price: 180.00 },
+                { id: 'cat_2', category: 'veterinaria', name: 'Atendimento a Campo / Equinos', price: 350.00 },
+                { id: 'cat_3', category: 'produtos_sitio', name: 'Queijo Minas Artesanal (Unid)', price: 45.00 },
+                { id: 'cat_4', category: 'produtos_sitio', name: 'Dúzia de Ovos Caipiras', price: 18.00 },
+                { id: 'cat_5', category: 'produtos_sitio', name: 'Hortaliças / Frutas do Sítio', price: 60.00 }
+            ]
+        };
+
+        let annualChartInstance = null;
+        let monthlyChartInstance = null;
+
+        // Carregar dados salvos ou inicializar dados de exemplo realistas
+        function loadState() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    appState = { ...appState, ...parsed };
+                } catch (e) {
+                    console.error("Erro ao carregar dados:", e);
+                }
+            } else {
+                seedInitialDemoData();
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        }
+
+        // Popula dados iniciais ilustrativos no mês atual para facilitar a visualização imediata
+        function seedInitialDemoData() {
+            const m = appState.currentMonth;
+            appState.reserves[m] = 6500.00;
+            appState.transactions = [
+                { id: 't1', month: m, type: 'income', subtype: 'fixo', category: 'salario_puc', desc: 'Salário Mensal PUC', amount: 8500.00, date: `${m}-05`, paid: true, recurring: true },
+                { id: 't2', month: m, type: 'income', subtype: 'variavel', category: 'veterinaria', desc: 'Consultas e Vacinas Veterinárias', amount: 1450.00, date: `${m}-12`, paid: true, recurring: false },
+                { id: 't3', month: m, type: 'income', subtype: 'variavel', category: 'produtos_sitio', desc: 'Venda de Queijos e Ovos do Sítio', amount: 680.00, date: `${m}-15`, paid: true, recurring: false },
+                { id: 't4', month: m, type: 'expense', subtype: 'fixo', category: 'compra_sitio', desc: 'Parcela Compra do Sítio', amount: 2200.00, date: `${m}-10`, paid: true, recurring: true },
+                { id: 't5', month: m, type: 'expense', subtype: 'fixo', category: 'escola_samuel', desc: 'Mensalidade Escola Samuel', amount: 1150.00, date: `${m}-08`, paid: true, recurring: true },
+                { id: 't6', month: m, type: 'expense', subtype: 'fixo', category: 'natacao', desc: 'Aula de Natação', amount: 260.00, date: `${m}-10`, paid: true, recurring: true },
+                { id: 't7', month: m, type: 'expense', subtype: 'fixo', category: 'supermercado', desc: 'Compra Mensal Supermercado', amount: 1650.00, date: `${m}-06`, paid: true, recurring: true },
+                { id: 't8', month: m, type: 'expense', subtype: 'fixo', category: 'padaria', desc: 'Padaria e Lanches', amount: 240.00, date: `${m}-14`, paid: true, recurring: true },
+                { id: 't9', month: m, type: 'expense', subtype: 'fixo', category: 'posto_combustivel', desc: 'Combustível (Idas ao Sítio e Cidade)', amount: 650.00, date: `${m}-11`, paid: true, recurring: true },
+                { id: 't10', month: m, type: 'expense', subtype: 'fixo', category: 'racao_cachorro', desc: 'Ração Cachorro (Saco 15kg)', amount: 190.00, date: `${m}-09`, paid: true, recurring: true },
+                { id: 't11', month: m, type: 'expense', subtype: 'fixo', category: 'racao_aves', desc: 'Ração e Milho para Aves', amount: 140.00, date: `${m}-09`, paid: true, recurring: true },
+                { id: 't12', month: m, type: 'expense', subtype: 'fixo', category: 'racao_equinos', desc: 'Ração e Sal Mineral Equinos', amount: 380.00, date: `${m}-09`, paid: true, recurring: true },
+                { id: 't13', month: m, type: 'expense', subtype: 'fixo', category: 'davi_cuidados', desc: 'Fraldas e Leite do Davi (1 ano)', amount: 420.00, date: `${m}-07`, paid: true, recurring: true },
+                { id: 't14', month: m, type: 'expense', subtype: 'variavel', category: 'restaurante', desc: 'Almoço em Família Domingo', amount: 210.00, date: `${m}-16`, paid: true, recurring: false }
+            ];
+            saveState();
+        }
+
+        // =========================================================================
+        // 3. UTILITÁRIOS DE FORMATAÇÃO E UI (TOAST E MODAL CUSTOMIZADO)
+        // =========================================================================
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bg = type === 'success' ? 'bg-slate-900 text-white' : (type === 'warning' ? 'bg-amber-600 text-white' : 'bg-rose-600 text-white');
+            const icon = type === 'success' ? 'ph-check-circle text-emerald-400' : 'ph-info text-white';
+
+            toast.className = `${bg} px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+            toast.innerHTML = `<i class="ph-fill ${icon} text-lg"></i><span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function customConfirm(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            document.getElementById('confirm-cancel').onclick = cleanup;
+            document.getElementById('confirm-ok').onclick = () => {
+                cleanup();
+                onConfirm();
+            };
+        }
+
+        // =========================================================================
+        // 4. LÓGICA DE FORMULÁRIO E CATEGORIAS
+        // =========================================================================
+        function setFormType(type) {
+            document.getElementById('entry-type').value = type;
+            const btnExpense = document.getElementById('btn-type-expense');
+            const btnIncome = document.getElementById('btn-type-income');
+
+            if (type === 'expense') {
+                btnExpense.className = "py-2.5 rounded-lg text-sm font-bold bg-white text-rose-600 shadow-sm transition flex items-center justify-center gap-1.5";
+                btnIncome.className = "py-2.5 rounded-lg text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5";
+                document.getElementById('label-subtype').textContent = "Classificação do Gasto";
+                document.getElementById('radio-fixo-text').textContent = "Gasto Fixo";
+                document.getElementById('radio-variavel-text').textContent = "Gasto Variável";
+                document.getElementById('label-paid').textContent = "Pago / Debitado";
+            } else {
+                btnIncome.className = "py-2.5 rounded-lg text-sm font-bold bg-white text-emerald-600 shadow-sm transition flex items-center justify-center gap-1.5";
+                btnExpense.className = "py-2.5 rounded-lg text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5";
+                document.getElementById('label-subtype').textContent = "Tipo de Renda";
+                document.getElementById('radio-fixo-text').textContent = "Renda Fixa (PUC)";
+                document.getElementById('radio-variavel-text').textContent = "Renda Variável (Vet/Sítio)";
+                document.getElementById('label-paid').textContent = "Recebido em Conta";
+            }
+
+            updateCategoryOptions();
+        }
+
+        function updateCategoryOptions() {
+            const type = document.getElementById('entry-type').value;
+            const subtype = document.querySelector('input[name="subtype"]:checked').value;
+            const select = document.getElementById('entry-category');
+            const list = CATEGORIES[type][subtype] || [];
+
+            select.innerHTML = list.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join('');
+            handleCategoryChange();
+        }
+
+        function handleCategoryChange() {
+            const catId = document.getElementById('entry-category').value;
+            const catalogBox = document.getElementById('item-catalog-box');
+            const isCatalogCategory = (catId === 'veterinaria' || catId === 'produtos_sitio');
+
+            if (isCatalogCategory) {
+                catalogBox.classList.remove('hidden');
+                renderCatalogSelect(catId);
+            } else {
+                catalogBox.classList.add('hidden');
+            }
+        }
+
+        function renderCatalogSelect(catId) {
+            const select = document.getElementById('catalog-item-select');
+            const items = appState.catalogItems.filter(i => i.category === catId);
+            select.innerHTML = `<option value="">-- Selecione um item cadastrado (${items.length}) --</option>` +
+                items.map(item => `<option value="${item.id}">${item.name} — ${formatCurrency(item.price)}</option>`).join('');
+        }
+
+        function toggleNewCatalogItem() {
+            const form = document.getElementById('new-catalog-form');
+            form.classList.toggle('hidden');
+        }
+
+        function saveCatalogItem() {
+            const catId = document.getElementById('entry-category').value;
+            const name = document.getElementById('new-item-name').value.trim();
+            const price = parseFloat(document.getElementById('new-item-price').value);
+
+            if (!name || isNaN(price) || price <= 0) {
+                showToast("Informe o nome e o valor válido do item.", "warning");
+                return;
+            }
+
+            const newItem = {
+                id: 'cat_' + Date.now(),
+                category: catId,
+                name: name,
+                price: price
+            };
+
+            appState.catalogItems.push(newItem);
+            saveState();
+            renderCatalogSelect(catId);
+            document.getElementById('catalog-item-select').value = newItem.id;
+            applyCatalogItem();
+
+            document.getElementById('new-item-name').value = '';
+            document.getElementById('new-item-price').value = '';
+            document.getElementById('new-catalog-form').classList.add('hidden');
+            showToast(`Item "${name}" cadastrado para uso rápido!`);
+        }
+
+        function applyCatalogItem() {
+            const itemId = document.getElementById('catalog-item-select').value;
+            if (!itemId) return;
+            const item = appState.catalogItems.find(i => i.id === itemId);
+            if (item) {
+                document.getElementById('entry-desc').value = item.name;
+                document.getElementById('entry-amount').value = item.price.toFixed(2);
+            }
+        }
+
+        function handleAddTransaction(e) {
+            e.preventDefault();
+            const type = document.getElementById('entry-type').value;
+            const subtype = document.querySelector('input[name="subtype"]:checked').value;
+            const category = document.getElementById('entry-category').value;
+            const desc = document.getElementById('entry-desc').value.trim();
+            const amount = parseFloat(document.getElementById('entry-amount').value);
+            const date = document.getElementById('entry-date').value;
+            const paid = document.getElementById('entry-paid').checked;
+            const recurring = document.getElementById('entry-recurring').checked;
+
+            if (!desc || isNaN(amount) || amount <= 0 || !date) {
+                showToast("Preencha todos os campos corretamente.", "warning");
+                return;
+            }
+
+            const entryMonth = date.slice(0, 7);
+
+            const newTx = {
+                id: 'tx_' + Date.now(),
+                month: entryMonth,
+                type,
+                subtype,
+                category,
+                desc,
+                amount,
+                date,
+                paid,
+                recurring
+            };
+
+            appState.transactions.push(newTx);
+            saveState();
+
+            // Se lançou em outro mês, pergunta ou avisa
+            if (entryMonth !== appState.currentMonth) {
+                appState.currentMonth = entryMonth;
+                document.getElementById('month-selector').value = entryMonth;
+            }
+
+            document.getElementById('entry-desc').value = '';
+            document.getElementById('entry-amount').value = '';
+            document.getElementById('catalog-item-select').value = '';
+
+            refreshDashboard();
+            showToast(type === 'income' ? "Entrada registrada com sucesso!" : "Gasto registrado com sucesso!");
+        }
+
+        function deleteTransaction(id) {
+            customConfirm("Excluir Lançamento", "Deseja realmente remover este registro financeiro?", () => {
+                appState.transactions = appState.transactions.filter(t => t.id !== id);
+                saveState();
+                refreshDashboard();
+                showToast("Lançamento removido.", "warning");
+            });
+        }
+
+        function togglePaidStatus(id) {
+            const tx = appState.transactions.find(t => t.id === id);
+            if (tx) {
+                tx.paid = !tx.paid;
+                saveState();
+                refreshDashboard();
+            }
+        }
+
+        // =========================================================================
+        // 5. GESTÃO DE MESES, RESERVA ANTERIOR E CLONAGEM DE FIXOS
+        // =========================================================================
+        function getPreviousMonthStr(monthStr) {
+            const [y, m] = monthStr.split('-').map(Number);
+            const d = new Date(y, m - 2, 1);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        }
+
+        function changeMonth(delta) {
+            const [y, m] = appState.currentMonth.split('-').map(Number);
+            const d = new Date(y, m - 1 + delta, 1);
+            appState.currentMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            document.getElementById('month-selector').value = appState.currentMonth;
+            document.getElementById('entry-date').value = `${appState.currentMonth}-10`;
+            refreshDashboard();
+        }
+
+        function updateReservaManual(val) {
+            const num = parseFloat(val) || 0;
+            appState.reserves[appState.currentMonth] = num;
+            saveState();
+            refreshDashboard();
+            showToast("Reserva do mês anterior atualizada!");
+        }
+
+        function calculateMonthTotals(monthStr) {
+            const txs = appState.transactions.filter(t => t.month === monthStr);
+            const reservaAnterior = appState.reserves[monthStr] || 0;
+
+            let entradas = 0;
+            let saidas = 0;
+            let saidasFixas = 0;
+            let saidasVariaveis = 0;
+
+            txs.forEach(t => {
+                if (t.type === 'income') {
+                    entradas += t.amount;
+                } else {
+                    saidas += t.amount;
+                    if (t.subtype === 'fixo') saidasFixas += t.amount;
+                    else saidasVariaveis += t.amount;
+                }
+            });
+
+            const resultadoMes = entradas - saidas;
+            const saldoAcumulado = reservaAnterior + resultadoMes;
+
+            return {
+                txs,
+                reservaAnterior,
+                entradas,
+                saidas,
+                saidasFixas,
+                saidasVariaveis,
+                resultadoMes,
+                saldoAcumulado
+            };
+        }
+
+        function carryOverReserve() {
+            const prevMonth = getPreviousMonthStr(appState.currentMonth);
+            const prevStats = calculateMonthTotals(prevMonth);
+
+            appState.reserves[appState.currentMonth] = Math.max(0, prevStats.saldoAcumulado);
+            saveState();
+            refreshDashboard();
+            showToast(`Reserva importada de ${prevMonth}: ${formatCurrency(prevStats.saldoAcumulado)}`);
+        }
+
+        function replicateRecurring() {
+            const prevMonth = getPreviousMonthStr(appState.currentMonth);
+            const prevRecurring = appState.transactions.filter(t => t.month === prevMonth && t.recurring);
+
+            if (prevRecurring.length === 0) {
+                showToast(`Nenhum lançamento recorrente encontrado em ${prevMonth}.`, "warning");
+                return;
+            }
+
+            let count = 0;
+            prevRecurring.forEach(item => {
+                // Evita duplicar se já existe com mesma descrição e categoria no mês atual
+                const exists = appState.transactions.some(t =>
+                    t.month === appState.currentMonth &&
+                    t.category === item.category &&
+                    t.desc === item.desc
+                );
+                if (!exists) {
+                    const day = item.date.slice(8, 10) || '10';
+                    appState.transactions.push({
+                        ...item,
+                        id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        month: appState.currentMonth,
+                        date: `${appState.currentMonth}-${day}`,
+                        paid: false
+                    });
+                    count++;
+                }
+            });
+
+            saveState();
+            refreshDashboard();
+            showToast(`${count} lançamentos fixos replicados para este mês!`);
+        }
+
+        // =========================================================================
+        // 6. CÁLCULO DE "DIAS DE SOBREVIVÊNCIA" E RENDERIZAÇÃO DO PAINEL
+        // =========================================================================
+        function getCategoryMetadata(type, subtype, catId) {
+            const all = [
+                ...(CATEGORIES.income.fixo || []),
+                ...(CATEGORIES.income.variavel || []),
+                ...(CATEGORIES.expense.fixo || []),
+                ...(CATEGORIES.expense.variavel || [])
+            ];
+            return all.find(c => c.id === catId) || { name: catId, icon: 'ph-tag' };
+        }
+
+        function refreshDashboard() {
+            const stats = calculateMonthTotals(appState.currentMonth);
+
+            // 1. Atualiza KPIs Superiores
+            document.getElementById('kpi-reserva-input').value = stats.reservaAnterior.toFixed(2);
+            document.getElementById('kpi-entradas').textContent = formatCurrency(stats.entradas);
+            document.getElementById('kpi-saidas').textContent = formatCurrency(stats.saidas);
+            document.getElementById('kpi-saldo').textContent = formatCurrency(stats.saldoAcumulado);
+
+            const resEl = document.getElementById('kpi-resultado-mes');
+            resEl.textContent = `Fluxo do mês: ${stats.resultadoMes >= 0 ? '+' : ''}${formatCurrency(stats.resultadoMes)}`;
+            resEl.className = `text-[11px] font-semibold mt-1.5 ${stats.resultadoMes >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+
+            // 2. Cálculo de Dias de Sobrevivência
+            // Considera o caixa total disponível (Reserva Anterior + Entradas do Mês - Saídas já ocorridas, ou seja, Saldo Acumulado)
+            // dividido pelo custo diário médio da família (Saídas Totais do Mês / 30 dias).
+            // Se ainda não há saídas lançadas no mês, usa a média dos últimos 3 meses ou fallback seguro.
+            let baseGastoMensal = stats.saidas;
+            if (baseGastoMensal <= 0) {
+                const prevStats = calculateMonthTotals(getPreviousMonthStr(appState.currentMonth));
+                baseGastoMensal = prevStats.saidas > 0 ? prevStats.saidas : 5000;
+            }
+
+            const custoDiario = baseGastoMensal / 30;
+            const caixaDisponivel = Math.max(0, stats.saldoAcumulado);
+            const diasSobrevivencia = custoDiario > 0 ? Math.floor(caixaDisponivel / custoDiario) : 0;
+            const mesesSobrevivencia = (diasSobrevivencia / 30).toFixed(1);
+
+            document.getElementById('kpi-sobrevivencia-dias').textContent = `${diasSobrevivencia} dias`;
+            document.getElementById('kpi-sobrevivencia-meses').textContent = `${mesesSobrevivencia} meses`;
+            document.getElementById('kpi-custo-diario').textContent = `Custo diário: ${formatCurrency(custoDiario)}/dia`;
+
+            // 3. Atualiza Blocos Específicos da Família & Sítio
+            const sumPuc = stats.txs.filter(t => t.category === 'salario_puc').reduce((a, b) => a + b.amount, 0);
+            const sumVetSitio = stats.txs.filter(t => t.category === 'veterinaria' || t.category === 'produtos_sitio').reduce((a, b) => a + b.amount, 0);
+            const sumRacoes = stats.txs.filter(t => ['racao_cachorro', 'racao_aves', 'racao_equinos', 'compra_sitio', 'manutencao_sitio'].includes(t.category)).reduce((a, b) => a + b.amount, 0);
+            const sumFilhos = stats.txs.filter(t => ['escola_samuel', 'natacao', 'davi_cuidados', 'vestuario_criancas'].includes(t.category)).reduce((a, b) => a + b.amount, 0);
+
+            document.getElementById('sum-puc').textContent = formatCurrency(sumPuc);
+            document.getElementById('sum-vet-sitio').textContent = formatCurrency(sumVetSitio);
+            document.getElementById('sum-racoes').textContent = formatCurrency(sumRacoes);
+            document.getElementById('sum-filhos').textContent = formatCurrency(sumFilhos);
+
+            // 4. Atualiza Simulador de Reserva Ideal (Aba Planejamento)
+            const reservaIdeal = baseGastoMensal * 6;
+            const diferencaMeta = Math.max(0, reservaIdeal - caixaDisponivel);
+            document.getElementById('sim-gasto-mensal').textContent = formatCurrency(baseGastoMensal);
+            document.getElementById('sim-reserva-ideal').textContent = formatCurrency(reservaIdeal);
+            document.getElementById('sim-diferenca').textContent = diferencaMeta === 0 ? "Meta Atingida! 🎉" : formatCurrency(diferencaMeta);
+
+            // 5. Renderiza Lista e Gráficos
+            renderTransactions();
+            updateHealthDiagnostics(stats, diasSobrevivencia);
+            renderCharts();
+        }
+
+        function renderTransactions() {
+            const container = document.getElementById('transactions-list');
+            const filterType = document.getElementById('filter-type').value;
+            const search = document.getElementById('filter-search').value.toLowerCase();
+
+            let list = appState.transactions.filter(t => t.month === appState.currentMonth);
+
+            if (filterType === 'income') list = list.filter(t => t.type === 'income');
+            if (filterType === 'expense') list = list.filter(t => t.type === 'expense');
+            if (filterType === 'fixo') list = list.filter(t => t.type === 'expense' && t.subtype === 'fixo');
+            if (filterType === 'variavel') list = list.filter(t => t.type === 'expense' && t.subtype === 'variavel');
+
+            if (search) {
+                list = list.filter(t => {
+                    const meta = getCategoryMetadata(t.type, t.subtype, t.category);
+                    return t.desc.toLowerCase().includes(search) || meta.name.toLowerCase().includes(search);
+                });
+            }
+
+            // Ordenar por data decrescente
+            list.sort((a, b) => b.date.localeCompare(a.date));
+            document.getElementById('list-count-label').textContent = `${list.length} lançamento(s) exibido(s)`;
+
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div class="p-10 text-center text-slate-400">
+                        <i class="ph ph-receipt text-4xl mb-2 block mx-auto"></i>
+                        <p class="text-sm font-medium">Nenhum lançamento encontrado neste filtro.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = list.map(tx => {
+                const meta = getCategoryMetadata(tx.type, tx.subtype, tx.category);
+                const isIncome = tx.type === 'income';
+                const badgeSubtype = tx.subtype === 'fixo'
+                    ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">FIXO</span>'
+                    : '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">VARIÁVEL</span>';
+
+                return `
+                    <div class="p-3.5 sm:p-4 hover:bg-slate-50/80 transition flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button onclick="togglePaidStatus('${tx.id}')" title="${tx.paid ? 'Pago/Recebido' : 'Pendente - Clique para confirmar'}"
+                                class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition ${tx.paid ? (isIncome ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700') : 'bg-slate-100 text-slate-400 border border-dashed border-slate-300'}">
+                                <i class="ph-fill ${meta.icon} text-lg"></i>
+                            </button>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <p class="text-sm font-bold text-slate-900 truncate">${tx.desc}</p>
+                                    ${badgeSubtype}
+                                    ${tx.recurring ? '<i class="ph-bold ph-arrows-clockwise text-indigo-500 text-xs" title="Recorrente mensal"></i>' : ''}
+                                </div>
+                                <p class="text-xs text-slate-500 truncate mt-0.5">${meta.name} • ${tx.date.split('-').reverse().join('/')}</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-3 shrink-0">
+                            <div class="text-right">
+                                <span class="text-sm font-extrabold block ${isIncome ? 'text-emerald-600' : 'text-slate-900'}">
+                                    ${isIncome ? '+' : '-'} ${formatCurrency(tx.amount)}
+                                </span>
+                                <span class="text-[10px] font-semibold ${tx.paid ? 'text-emerald-600' : 'text-amber-600'}">
+                                    ${tx.paid ? 'Confirmado' : 'Pendente'}
+                                </span>
+                            </div>
+                            <button onclick="deleteTransaction('${tx.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Excluir">
+                                <i class="ph-bold ph-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 7. GRÁFICOS DE SAÚDE FINANCEIRA (MENSAL E ANUAL)
+        // =========================================================================
+        function updateHealthDiagnostics(stats, diasSobrevivencia) {
+            const badge = document.getElementById('health-badge');
+            const bar = document.getElementById('commitment-bar');
+            const pctText = document.getElementById('commitment-percent');
+            const advice = document.getElementById('health-advice');
+
+            const pct = stats.entradas > 0 ? Math.min(150, Math.round((stats.saidas / stats.entradas) * 100)) : (stats.saidas > 0 ? 100 : 0);
+            pctText.textContent = `${pct}% das entradas mensais`;
+            bar.style.width = `${Math.min(100, pct)}%`;
+
+            if (stats.entradas === 0 && stats.saidas === 0) {
+                badge.className = "px-4 py-2 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 self-start";
+                badge.textContent = "Sem movimentações no mês";
+                bar.className = "h-full bg-slate-400 transition-all duration-500";
+                advice.textContent = "Registre o salário da PUC, receitas da veterinária/sítio e gastos para ver o diagnóstico.";
+                return;
+            }
+
+            if (pct <= 75 && diasSobrevivencia >= 60) {
+                badge.className = "px-4 py-2 rounded-xl text-sm font-bold bg-emerald-100 text-emerald-800 self-start";
+                badge.textContent = "Saúde Excelente 🌿";
+                bar.className = "h-full bg-emerald-500 transition-all duration-500";
+                advice.textContent = `Ótimo equilíbrio! Vocês estão poupando ${100 - pct}% da renda mensal e possuem ${diasSobrevivencia} dias de autonomia financeira.`;
+            } else if (pct <= 95) {
+                badge.className = "px-4 py-2 rounded-xl text-sm font-bold bg-amber-100 text-amber-800 self-start";
+                badge.textContent = "Atenção Moderada ⚠️";
+                bar.className = "h-full bg-amber-500 transition-all duration-500";
+                advice.textContent = `Os gastos consumiram ${pct}% das entradas deste mês. Fique de olho nos gastos variáveis (restaurantes, insumos extras) para fortalecer a reserva.`;
+            } else {
+                badge.className = "px-4 py-2 rounded-xl text-sm font-bold bg-rose-100 text-rose-800 self-start";
+                badge.textContent = "Alerta de Déficit 🚨";
+                bar.className = "h-full bg-rose-600 transition-all duration-500";
+                advice.textContent = `As saídas superaram ou empataram com as entradas do mês (${pct}%). A reserva anterior está cobrindo a diferença.`;
+            }
+        }
+
+        function renderCharts() {
+            const year = appState.currentMonth.slice(0, 4);
+            document.getElementById('chart-year-label').textContent = year;
+
+            // --- GRÁFICO 1: EVOLUÇÃO ANUAL ---
+            const monthsLabels = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+            const annualEntradas = [];
+            const annualSaidas = [];
+            const annualSaldo = [];
+
+            for (let m = 1; m <= 12; m++) {
+                const mStr = `${year}-${String(m).padStart(2, '0')}`;
+                const s = calculateMonthTotals(mStr);
+                annualEntradas.push(s.entradas);
+                annualSaidas.push(s.saidas);
+                annualSaldo.push(s.saldoAcumulado);
+            }
+
+            const ctxAnnual = document.getElementById('annualChart').getContext('2d');
+            if (annualChartInstance) annualChartInstance.destroy();
+
+            annualChartInstance = new Chart(ctxAnnual, {
+                type: 'bar',
+                data: {
+                    labels: monthsLabels,
+                    datasets: [
+                        {
+                            label: 'Entradas (PUC + Vet/Sítio)',
+                            data: annualEntradas,
+                            backgroundColor: '#10b981',
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'Saídas Totais',
+                            data: annualSaidas,
+                            backgroundColor: '#f43f5e',
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'Saldo Acumulado c/ Reserva',
+                            data: annualSaldo,
+                            type: 'line',
+                            borderColor: '#4f46e5',
+                            backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                            borderWidth: 2.5,
+                            tension: 0.35,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            // --- GRÁFICO 2: DISTRIBUIÇÃO MENSAL POR CATEGORIA ---
+            const currentExpenses = appState.transactions.filter(t => t.month === appState.currentMonth && t.type === 'expense');
+            const grouped = {};
+            currentExpenses.forEach(t => {
+                const meta = getCategoryMetadata('expense', t.subtype, t.category);
+                grouped[meta.name] = (grouped[meta.name] || 0) + t.amount;
+            });
+
+            const catLabels = Object.keys(grouped);
+            const catValues = Object.values(grouped);
+
+            const ctxMonthly = document.getElementById('monthlyCategoryChart').getContext('2d');
+            if (monthlyChartInstance) monthlyChartInstance.destroy();
+
+            monthlyChartInstance = new Chart(ctxMonthly, {
+                type: 'doughnut',
+                data: {
+                    labels: catLabels.length ? catLabels : ['Sem gastos no mês'],
+                    datasets: [{
+                        data: catValues.length ? catValues : [1],
+                        backgroundColor: catValues.length ? [
+                            '#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#ec4899',
+                            '#8b5cf6', '#14b8a6', '#f97316', '#ef4444', '#84cc16', '#64748b'
+                        ] : ['#e2e8f0'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: { position: 'right', labels: { boxWidth: 11, font: { size: 11 } } }
+                    }
+                }
+            });
+        }
+
+        // =========================================================================
+        // 8. NAVEGAÇÃO DE ABAS E BACKUP
+        // =========================================================================
+        function switchTab(tabName) {
+            ['lancamentos', 'graficos', 'planejamento'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${t}`);
+                btn.className = "tab-btn flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition";
+            });
+
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.className = "tab-btn flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white shadow-sm transition";
+
+            if (tabName === 'graficos') {
+                renderCharts();
+            }
+        }
+
+        function exportData() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appState, null, 2));
+            const dlAnchor = document.createElement('a');
+            dlAnchor.setAttribute("href", dataStr);
+            dlAnchor.setAttribute("download", `backup_financas_casa_sitio_${appState.currentMonth}.json`);
+            document.body.appendChild(dlAnchor);
+            dlAnchor.click();
+            dlAnchor.remove();
+            showToast("Backup JSON baixado com sucesso!");
+        }
+
+        // =========================================================================
+        // 9. INICIALIZAÇÃO
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            const monthInput = document.getElementById('month-selector');
+            monthInput.value = appState.currentMonth;
+            monthInput.addEventListener('change', (e) => {
+                if (e.target.value) {
+                    appState.currentMonth = e.target.value;
+                    document.getElementById('entry-date').value = `${appState.currentMonth}-10`;
+                    refreshDashboard();
+                }
+            });
+
+            document.getElementById('entry-date').value = new Date().toISOString().slice(0, 10);
+            setFormType('expense');
+            refreshDashboard();
+        });
+    </script>
+</body>
+</html>
